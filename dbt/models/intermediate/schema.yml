@@ -1,0 +1,551 @@
+version: 2
+models:
+- name: int_iea_observations
+  description: IEA records with reviewed source-qualified references and explicit
+    structural/semantic quality states.
+  columns:
+  - name: record_id
+    description: Deterministic identity of a source observation within a selected
+      immutable snapshot.
+    data_tests:
+    - unique
+    - not_null
+    data_type: VARCHAR
+  - name: request_id
+    description: Stable source and canonical-query identity; not a source revision.
+    data_type: VARCHAR
+  - name: snapshot_id
+    description: Request plus original response-byte hash; all source revisions remain
+      separately addressable.
+    data_type: VARCHAR
+  - name: payload_sha256
+    description: SHA-256 of the unchanged original source response bytes.
+    data_type: VARCHAR
+  - name: source_locator
+    description: Original IEA array index or Comext JSON-stat value/status offset.
+    data_type: VARCHAR
+  - name: ingested_at_utc
+    description: First ingestion time of this request/payload; replays do not refresh
+      it.
+    data_type: TIMESTAMP WITH TIME ZONE
+  - name: source_release
+    description: Native IEA model edition or Comext published revision timestamp.
+    data_type: VARCHAR
+  - name: edition
+    description: Exact IEA model edition; scenarios from different editions must not
+      be merged.
+    data_type: VARCHAR
+  - name: material_definition
+    description: 'Exact native IEA definition, including separate Graphite and Graphite:
+      all grades.'
+    data_type: VARCHAR
+  - name: scenario_name
+    description: Exact source scenario name; no scenario substitution or cloning.
+    data_type: VARCHAR
+  - name: case_name
+    description: Exact technology/project case, distinct from the scenario.
+    data_type: VARCHAR
+  - name: category
+    description: Native Material demand or Material supply category.
+    data_type: VARCHAR
+  - name: native_flow
+    description: Native IDLE demand, Mining or Refining flow; not an inferred trade
+      direction.
+    data_type: VARCHAR
+  - name: geography_native
+    description: Unchanged IEA geography label, including World and Other countries.
+    data_type: VARCHAR
+  - name: end_use_native
+    description: Unchanged source product/end-use label; demand end uses must retain
+      scope.
+    data_type: VARCHAR
+  - name: reference_year
+    description: Native calendar reference year; forecasts are sparse model years,
+      not interpolated history.
+    data_type: INTEGER
+  - name: native_unit
+    description: Unchanged native unit; inspected IEA values are Thousand tonnes.
+    data_type: VARCHAR
+  - name: native_value
+    description: Original source numeric observation, nullable; missing is never replaced
+      with zero.
+    data_type: DOUBLE
+  - name: native_scope_tonnes
+    description: IEA native value scaled by 1,000 only; the equivalent material basis
+      remains unverified.
+    data_type: DOUBLE
+  - name: quantity_basis
+    description: 'Measurement scope: unverified native IEA equivalent or Comext traded
+      product mass; never interchangeable.'
+    data_type: VARCHAR
+  - name: evidence_class
+    description: Explicit baseline-unverified, scenario-projection or historical-trade-status-unverified
+      class.
+    data_type: VARCHAR
+  - name: conversion_status
+    description: Applied physical scale conversion, separate from semantic equivalence.
+    data_type: VARCHAR
+  - name: family_id
+    description: Contextual material family identifier; not an additive physical quantity
+      definition.
+    data_type: VARCHAR
+  - name: geography_id
+    description: Canonical ISO area or source-qualified aggregate/residual/special-area
+      identifier.
+    data_type: VARCHAR
+  - name: geography_entity_type
+    description: Country/territory, World or opaque residual; residuals cannot be
+      treated as a single country.
+    data_type: VARCHAR
+  - name: geography_mapping_status
+    description: Reviewed mapping rule applied to the native source geography.
+    data_type: VARCHAR
+  - name: stage_code
+    description: Mining or refining expected-output stage; not nameplate capacity.
+    data_type: VARCHAR
+  - name: material_key
+    description: Contextual material-family key. This is not evidence that quantities
+      can be added across definitions.
+    data_type: VARCHAR
+  - name: material_definition_key
+    description: Exact native IEA definition key; graphite scopes remain distinct.
+    data_type: VARCHAR
+  - name: geography_key
+    description: Canonical ISO or source-qualified area key; entity_type controls
+      aggregation.
+    data_type: VARCHAR
+  - name: scenario_key
+    description: Composite source edition/scenario/case identity; never omit scenario
+      during aggregation.
+    data_type: VARCHAR
+  - name: period_key
+    description: Annual reference-period identity.
+    data_type: VARCHAR
+  - name: source_release_key
+    description: Source plus native compilation edition/revision identity.
+    data_type: VARCHAR
+  - name: end_use_key
+    description: Native demand end-use identity.
+    data_type: VARCHAR
+  - name: quality_state
+    description: Structural validation state; valid records may still have unresolved
+      semantic gates.
+    data_type: VARCHAR
+- name: int_trade_flows
+  description: One native product-year reporter/partner/flow snapshot with independently
+    preserved EUR and 100kg measurements.
+  columns:
+  - name: snapshot_id
+    description: Request plus original response-byte hash; all source revisions remain
+      separately addressable.
+    data_type: VARCHAR
+  - name: request_id
+    description: Stable source and canonical-query identity; not a source revision.
+    data_type: VARCHAR
+  - name: payload_sha256
+    description: SHA-256 of the unchanged original source response bytes.
+    data_type: VARCHAR
+  - name: source_release
+    description: Native IEA model edition or Comext published revision timestamp.
+    data_type: VARCHAR
+  - name: reporter_native
+    description: Unchanged source reporter code; approved reporters are DE, FR, IT, ES, PL, NL and EU27_2020
+      DE.
+    data_type: VARCHAR
+  - name: partner_native
+    description: Unchanged source partner code; can be a country, territory, special
+      code or aggregate.
+    data_type: VARCHAR
+  - name: reporter_id
+    description: Mapped reporter area identity; separate from source code.
+    data_type: VARCHAR
+  - name: partner_id
+    description: Mapped partner area identity; special and aggregate members retain
+      distinct identities.
+    data_type: VARCHAR
+  - name: partner_entity_type
+    description: Partner area category; exclude aggregates when summing components.
+    data_type: VARCHAR
+  - name: reporter_mapping_status
+    description: Reviewed source reporter-to-geography mapping rule.
+    data_type: VARCHAR
+  - name: partner_mapping_status
+    description: Reviewed source partner-to-geography mapping rule.
+    data_type: VARCHAR
+  - name: product_code
+    description: Native CN8 commodity code; one selected product form rather than
+      a full material basket.
+    data_type: VARCHAR
+  - name: product_label
+    description: Native source product description; annual concordance is not asserted.
+    data_type: VARCHAR
+  - name: native_classification
+    description: Native CN8 classification; reference-year product identities are
+      kept separately.
+    data_type: VARCHAR
+  - name: classification_status
+    description: Annual native product scope retained; longitudinal concordance remains
+      unverified.
+    data_type: VARCHAR
+  - name: reference_year
+    description: Native calendar reference year; forecasts are sparse model years,
+      not interpolated history.
+    data_type: INTEGER
+  - name: flow_code
+    description: 'Native reporting-area direction: 1 import, 2 export.'
+    data_type: VARCHAR
+  - name: family_id
+    description: Contextual material family identifier; not an additive physical quantity
+      definition.
+    data_type: VARCHAR
+  - name: product_form
+    description: Specific traded form such as ore/concentrate, carbonate, oxide or
+      finished magnet article.
+    data_type: VARCHAR
+  - name: definition_scope
+    description: Explicit native material/product boundaries and incompatibilities.
+    data_type: VARCHAR
+  - name: basis
+    description: Source-qualified traded-product quantity basis; not contained metal.
+    data_type: VARCHAR
+  - name: concordance_status
+    description: Annual classification correspondence remains unverified; no predecessor
+      product is spliced.
+    data_type: VARCHAR
+  - name: evidence_class
+    description: Explicit baseline-unverified, scenario-projection or historical-trade-status-unverified
+      class.
+    data_type: VARCHAR
+  - name: ingested_at_utc
+    description: First ingestion time of this request/payload; replays do not refresh
+      it.
+    data_type: TIMESTAMP WITH TIME ZONE
+  - name: trade_value_eur
+    description: Native trade value in EUR for the selected product/reporter/partner/period/direction.
+    data_type: DOUBLE
+  - name: native_quantity_100kg
+    description: Native Comext mass indicator; one unit represents 100 kg of the traded
+      product.
+    data_type: DOUBLE
+  - name: supplementary_quantity
+    description: Native supplementary observation when supplied; missing remains null
+      and no generic mass conversion is permitted.
+    data_type: DOUBLE
+  - name: value_record_id
+    description: Nullable original EUR-cell record ID; absence is not zero.
+    data_type: VARCHAR
+  - name: quantity_record_id
+    description: Nullable original 100kg-cell record ID; absence is not zero.
+    data_type: VARCHAR
+  - name: supplementary_record_id
+    description: Nullable original supplementary-cell record ID; absence is not zero.
+    data_type: VARCHAR
+  - name: value_source_status
+    description: Unchanged source status for the EUR cell, nullable.
+    data_type: VARCHAR
+  - name: quantity_source_status
+    description: Unchanged source status for the 100kg quantity cell, nullable.
+    data_type: VARCHAR
+  - name: supplementary_source_status
+    description: Unchanged supplementary-cell source status; no generic mass unit
+      inferred.
+    data_type: VARCHAR
+  - name: source_cell_count
+    description: Number of native indicator cells retained in this trade-flow pivot;
+      duplicates are independently tested.
+    data_type: BIGINT
+  - name: product_mass_tonnes
+    description: Comext native 100kg quantity multiplied by 0.1; not contained metal
+      mass.
+    data_type: DOUBLE
+  - name: quantity_basis
+    description: 'Measurement scope: unverified native IEA equivalent or Comext traded
+      product mass; never interchangeable.'
+    data_type: VARCHAR
+  - name: conversion_status
+    description: Applied physical scale conversion, separate from semantic equivalence.
+    data_type: VARCHAR
+  - name: trade_flow_key
+    description: Snapshot/reporter/partner/product/reference-year/flow identity; independent
+      indicator cells are preserved.
+    data_tests:
+    - unique
+    - not_null
+    data_type: VARCHAR
+  - name: material_key
+    description: Contextual material-family key. This is not evidence that quantities
+      can be added across definitions.
+    data_type: VARCHAR
+  - name: product_key
+    description: CN8 plus native product code plus reference-year identity.
+    data_type: VARCHAR
+  - name: reporter_key
+    description: Reporting geography role key.
+    data_type: VARCHAR
+  - name: partner_key
+    description: Trade partner geography role key, including flagged aggregates/special
+      categories.
+    data_type: VARCHAR
+  - name: period_key
+    description: Annual reference-period identity.
+    data_type: VARCHAR
+  - name: source_release_key
+    description: Source plus native compilation edition/revision identity.
+    data_type: VARCHAR
+  - name: quality_state
+    description: Structural validation state; valid records may still have unresolved
+      semantic gates.
+    data_type: VARCHAR
+- name: int_analysis_context
+  description: One complete selected snapshot-set fingerprint, including empty snapshots; acquisition run identifiers
+    are not used as data-version identities.
+  columns:
+  - name: source_selection_key
+    description: Deterministic surrogate identity of the full documented model grain.
+    data_type: VARCHAR
+    data_tests:
+    - unique
+    - not_null
+  - name: selected_snapshot_count
+    description: Number of selected request snapshots, including empty responses.
+    data_type: INTEGER
+- name: int_trade_measures
+  description: One trade fact × value/mass basis. Keeps aggregate partner rows for explicit World denominators and
+    separate native indicator lineage.
+  columns:
+  - name: trade_flow_key
+    description: Snapshot/reporter/partner/product/reference-year/flow identity; independent indicator cells are
+      preserved.
+    data_type: VARCHAR
+  - name: material_key
+    description: Contextual material-family key. This is not evidence that quantities can be added across definitions.
+    data_type: VARCHAR
+  - name: product_key
+    description: CN8 plus native product code plus reference-year identity.
+    data_type: VARCHAR
+  - name: reporter_key
+    description: Reporting geography role key.
+    data_type: VARCHAR
+  - name: partner_key
+    description: Trade partner geography role key, including flagged aggregates/special categories.
+    data_type: VARCHAR
+  - name: period_key
+    description: Annual reference-period identity.
+    data_type: VARCHAR
+  - name: flow_key
+    description: Native import/export direction identity.
+    data_type: VARCHAR
+  - name: source_release_key
+    description: Source plus native compilation edition/revision identity.
+    data_type: VARCHAR
+  - name: snapshot_key
+    description: Request plus original-byte-hash lineage key, including empty responses.
+    data_type: VARCHAR
+  - name: reference_year
+    description: Native calendar reference year; forecasts are sparse model years, not interpolated history.
+    data_type: INTEGER
+  - name: partner_entity_type
+    description: Partner area category; exclude aggregates when summing components.
+    data_type: VARCHAR
+  - name: evidence_class
+    description: Explicit baseline-unverified, scenario-projection or historical-trade-status-unverified class.
+    data_type: VARCHAR
+  - name: product_code
+    description: Native CN8 commodity code; one selected product form rather than a full material basket.
+    data_type: VARCHAR
+  - name: classification_status
+    description: Annual native product scope retained; longitudinal concordance remains unverified.
+    data_type: VARCHAR
+  - name: partner_name
+    description: Canonical display name for the source-qualified reported partner.
+    data_type: VARCHAR
+  - name: partner_iso_alpha2
+    description: Reviewed ISO alpha-2 where assigned; geopolitical areas can remain null.
+    data_type: VARCHAR
+  - name: flow_name
+    description: Reporting-perspective import or export direction.
+    data_type: VARCHAR
+  - name: measure_basis
+    description: 'Separate measure family: trade_value in EUR, product_mass in product tonnes, or explicitly labelled
+      native scenario output; never sum across bases.'
+    data_type: VARCHAR
+  - name: measure_unit
+    description: Unit matching the measure basis; native scenario tonnes retain unverified equivalent basis.
+    data_type: VARCHAR
+  - name: measure_value
+    description: Native trade indicator after documented scale conversion, without inferring missing values.
+    data_type: DOUBLE
+  - name: source_status
+    description: Original source status for this indicator; null means no supplied status, not certified observed
+      actual.
+    data_type: VARCHAR
+  - name: source_record_id
+    description: Deterministic original record identity retained for native lineage.
+    data_type: VARCHAR
+  - name: reporter_id
+    data_type: VARCHAR
+    description: Source-mapped reporting country or fixed EU27_2020 aggregate.
+  - name: partner_geography_id
+    data_type: VARCHAR
+    description: Source-qualified partner identity; aggregates remain separate from countries.
+  - name: trade_scope
+    data_type: VARCHAR
+    description: National all partners versus EU27_2020 external partners only.
+  - name: denominator_partner_id
+    data_type: VARCHAR
+    description: WORLD for national reporters; COMEXT:EXT_EU27_2020 for the EU bloc.
+  - name: partner_scope_eligible
+    data_type: BOOLEAN
+    description: EU27_2020 member partners excluded from bloc external metrics; raw records retained.
+- name: int_trade_denominators
+  description: Reporter × annual product × flow × snapshot × measure. Selects native World and reconciles eligible
+    bilateral amounts; no aggregate double counting.
+  columns:
+  - name: material_key
+    description: Contextual material-family key. This is not evidence that quantities can be added across definitions.
+    data_type: VARCHAR
+  - name: product_key
+    description: CN8 plus native product code plus reference-year identity.
+    data_type: VARCHAR
+  - name: reporter_key
+    description: Reporting geography role key.
+    data_type: VARCHAR
+  - name: period_key
+    description: Annual reference-period identity.
+    data_type: VARCHAR
+  - name: flow_key
+    description: Native import/export direction identity.
+    data_type: VARCHAR
+  - name: source_release_key
+    description: Source plus native compilation edition/revision identity.
+    data_type: VARCHAR
+  - name: snapshot_key
+    description: Request plus original-byte-hash lineage key, including empty responses.
+    data_type: VARCHAR
+  - name: reference_year
+    description: Native calendar reference year; forecasts are sparse model years, not interpolated history.
+    data_type: INTEGER
+  - name: product_code
+    description: Native CN8 commodity code; one selected product form rather than a full material basket.
+    data_type: VARCHAR
+  - name: classification_status
+    description: Annual native product scope retained; longitudinal concordance remains unverified.
+    data_type: VARCHAR
+  - name: flow_name
+    description: Reporting-perspective import or export direction.
+    data_type: VARCHAR
+  - name: measure_basis
+    description: 'Separate measure family: trade_value in EUR, product_mass in product tonnes, or explicitly labelled
+      native scenario output; never sum across bases.'
+    data_type: VARCHAR
+  - name: measure_unit
+    description: Unit matching the measure basis; native scenario tonnes retain unverified equivalent basis.
+    data_type: VARCHAR
+  - name: denominator_row_count
+    description: Count of native total rows matching the scoped denominator; exactly one required for eligible metrics.
+    data_type: INTEGER
+  - name: reference_total
+    description: 'Native scoped denominator: World for national reporters, Extra EU27_2020 for the EU bloc. Never
+      relabel Extra-EU as World.'
+    data_type: DOUBLE
+  - name: named_partner_total
+    description: Sum of reported country/territory and explicitly typed geopolitical partner values; World and regional/special
+      aggregates excluded.
+    data_type: DOUBLE
+  - name: reported_special_partner_total
+    description: Reported special trade partner amount, separately disclosed; it is not assigned to a named supplier.
+    data_type: DOUBLE
+  - name: missing_named_measure_count
+    description: Reported named-partner rows lacking this measure; never converted to zero.
+    data_type: INTEGER
+  - name: flagged_measure_count
+    description: Number of source measure rows with a non-null source status; not a quality certification.
+    data_type: INTEGER
+  - name: negative_measure_count
+    description: Source measure rows below zero; invalidate this denominator rather than dropping the offending
+      rows.
+    data_type: INTEGER
+  - name: native_reconciliation_delta
+    description: Native World minus named partner sum, retaining floating-point discrepancies before tolerance handling.
+    data_type: DOUBLE
+  - name: numeric_tolerance
+    description: 'Engineering-only tolerance: max(0.01 EUR or 0.000001 product tonnes, absolute World times 1e-9).
+      No economic materiality threshold is inferred.'
+    data_type: DOUBLE
+  - name: denominator_status
+    description: Availability reason after checking one positive World row, nonnegative detail and reconciliation
+      within numeric tolerance.
+    data_type: VARCHAR
+  - name: unallocated_amount
+    description: World less known partner amounts, with numerical noise within tolerance represented as zero. Unknown/residual
+      shares remain unassigned.
+    data_type: DOUBLE
+  - name: denominator_scope
+    description: Explicit denominator population or aggregate scope. Scenario panel sums and reported-end-use sums
+      do not certify independent World totals.
+    data_type: VARCHAR
+  - name: trade_scope
+    data_type: VARCHAR
+    description: Country versus bloc external trade population.
+  - name: denominator_partner_id
+    data_type: VARCHAR
+    description: 'Native total used: World or Extra EU27_2020; not a sum of overlapping aggregates.'
+- name: int_outlook_series
+  description: Definition × geography × edition/scenario/case × year × series kind × optional stage/end use × source
+    snapshot/basis. Returned end-use sums and supply panel totals are labelled explicitly.
+  columns:
+  - name: material_key
+    description: Contextual material-family key. This is not evidence that quantities can be added across definitions.
+    data_type: VARCHAR
+  - name: material_definition_key
+    description: Exact native IEA definition key; graphite scopes remain distinct.
+    data_type: VARCHAR
+  - name: geography_key
+    description: Canonical ISO or source-qualified area key; entity_type controls aggregation.
+    data_type: VARCHAR
+  - name: scenario_key
+    description: Composite source edition/scenario/case identity; never omit scenario during aggregation.
+    data_type: VARCHAR
+  - name: stage_key
+    description: Mining/refining output-stage identity.
+    data_type: VARCHAR
+  - name: end_use_key
+    description: Native demand end-use identity.
+    data_type: VARCHAR
+  - name: source_release_key
+    description: Source plus native compilation edition/revision identity.
+    data_type: VARCHAR
+  - name: snapshot_key
+    description: Request plus original-byte-hash lineage key, including empty responses.
+    data_type: VARCHAR
+  - name: reference_year
+    description: Native calendar reference year; forecasts are sparse model years, not interpolated history.
+    data_type: INTEGER
+  - name: quantity_basis
+    description: 'Measurement scope: unverified native IEA equivalent or Comext traded product mass; never interchangeable.'
+    data_type: VARCHAR
+  - name: evidence_class
+    description: Explicit baseline-unverified, scenario-projection or historical-trade-status-unverified class.
+    data_type: VARCHAR
+  - name: series_kind
+    description: Native end-use demand, sum of returned demand end uses, or expected supply panel output. These
+      series are not interchangeable.
+    data_type: VARCHAR
+  - name: denominator_scope
+    description: Explicit denominator population or aggregate scope. Scenario panel sums and reported-end-use sums
+      do not certify independent World totals.
+    data_type: VARCHAR
+  - name: native_scope_tonnes
+    description: Native quantity scaled to tonnes within the exact definition. Unverified equivalent basis remains
+      attached.
+    data_type: DOUBLE
+  - name: source_observation_count
+    description: Count of native observations contributing to this point; no missing end uses or countries fabricated.
+    data_type: INTEGER
+  - name: missing_value_count
+    description: Count of source observations without a value; blocks aggregate growth if nonzero.
+    data_type: INTEGER
+  - name: category_set_key
+    description: Exact end-use membership fingerprint; supply aggregate uses a declared country-plus-residual scope
+      whose internal membership may change.
+    data_type: VARCHAR
