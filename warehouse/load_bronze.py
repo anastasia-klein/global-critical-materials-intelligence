@@ -32,60 +32,190 @@ def load_bronze(data_root, database, config, run_id=None):
     try:
         connection.execute('BEGIN TRANSACTION')
         connection.execute('CREATE SCHEMA IF NOT EXISTS bronze')
-        connection.execute('''CREATE TABLE IF NOT EXISTS bronze.records (
-          record_id VARCHAR PRIMARY KEY, source VARCHAR NOT NULL, request_id VARCHAR NOT NULL,
-          snapshot_id VARCHAR NOT NULL, source_locator VARCHAR NOT NULL, payload_sha256 VARCHAR NOT NULL,
-          source_object_path VARCHAR NOT NULL, ingested_at_utc TIMESTAMPTZ NOT NULL, source_record JSON NOT NULL)''')
-        connection.execute('''CREATE TABLE IF NOT EXISTS bronze.snapshots (
-          snapshot_id VARCHAR PRIMARY KEY, source VARCHAR NOT NULL, request_id VARCHAR NOT NULL,
-          payload_sha256 VARCHAR NOT NULL, source_release VARCHAR NOT NULL,
-          source_release_timestamp TIMESTAMPTZ, first_retrieved_at_utc TIMESTAMPTZ NOT NULL,
-          manifest JSON NOT NULL)''')
-        connection.execute('''CREATE TABLE IF NOT EXISTS bronze.runs (
-          run_id VARCHAR PRIMARY KEY, acquisition_started_at_utc TIMESTAMPTZ NOT NULL,
-          checked_at_utc TIMESTAMPTZ NOT NULL, run_metadata JSON NOT NULL)''')
-        connection.execute('''CREATE TABLE IF NOT EXISTS bronze.run_snapshots (
-          run_id VARCHAR NOT NULL, snapshot_id VARCHAR NOT NULL, PRIMARY KEY(run_id,snapshot_id))''')
-        connection.execute('CREATE TABLE IF NOT EXISTS bronze.selection (singleton BOOLEAN PRIMARY KEY CHECK(singleton), run_id VARCHAR NOT NULL)')
-        connection.execute('INSERT INTO bronze.runs VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
-                           [run['run_id'],run['started_at_utc'],utc_now(),dumps(run)])
+        connection.execute(
+            """
+            create table if not exists bronze.records (
+                record_id varchar primary key,
+                source varchar not null,
+                request_id varchar not null,
+                snapshot_id varchar not null,
+                source_locator varchar not null,
+                payload_sha256 varchar not null,
+                source_object_path varchar not null,
+                ingested_at_utc timestamptz not null,
+                source_record json not null
+            )
+            """
+        )
+        connection.execute(
+            """
+            create table if not exists bronze.snapshots (
+                snapshot_id varchar primary key,
+                source varchar not null,
+                request_id varchar not null,
+                payload_sha256 varchar not null,
+                source_release varchar not null,
+                source_release_timestamp timestamptz,
+                first_retrieved_at_utc timestamptz not null,
+                manifest json not null
+            )
+            """
+        )
+        connection.execute(
+            """
+            create table if not exists bronze.runs (
+                run_id varchar primary key,
+                acquisition_started_at_utc timestamptz not null,
+                checked_at_utc timestamptz not null,
+                run_metadata json not null
+            )
+            """
+        )
+        connection.execute(
+            """
+            create table if not exists bronze.run_snapshots (
+                run_id varchar not null,
+                snapshot_id varchar not null,
+                primary key (run_id, snapshot_id)
+            )
+            """
+        )
+        connection.execute(
+            """
+            create table if not exists bronze.selection (
+                singleton boolean primary key check (singleton),
+                run_id varchar not null
+            )
+            """
+        )
+        connection.execute(
+            """
+            insert into bronze.runs
+            values (?, ?, ?, ?)
+            on conflict do nothing
+            """,
+            [run['run_id'], run['started_at_utc'], utc_now(), dumps(run)],
+        )
         record_count=0
         for item in run['slices']:
             manifest=loads((root/item['manifest_path']).read_bytes())
             released_at = item['source_release'] if item['source']=='comext' else None
-            connection.execute('INSERT INTO bronze.snapshots VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
-                [manifest['snapshot_id'],item['source'],manifest['request_id'],manifest['payload_sha256'],
-                 item['source_release'],released_at,manifest['first_retrieved_at_utc'],dumps(manifest)])
-            connection.execute('INSERT INTO bronze.run_snapshots VALUES (?,?) ON CONFLICT DO NOTHING',
-                               [run['run_id'],manifest['snapshot_id']])
+            connection.execute(
+                """
+                insert into bronze.snapshots
+                values (?, ?, ?, ?, ?, ?, ?, ?)
+                on conflict do nothing
+                """,
+                [
+                    manifest['snapshot_id'],
+                    item['source'],
+                    manifest['request_id'],
+                    manifest['payload_sha256'],
+                    item['source_release'],
+                    released_at,
+                    manifest['first_retrieved_at_utc'],
+                    dumps(manifest),
+                ],
+            )
+            connection.execute(
+                """
+                insert into bronze.run_snapshots
+                values (?, ?)
+                on conflict do nothing
+                """,
+                [run['run_id'], manifest['snapshot_id']],
+            )
             rows=[]
             for line in (root/item['bronze_path']).read_text().splitlines():
                 record=loads(line)
-                existing=connection.execute('SELECT source_record,source,request_id,snapshot_id,source_locator,payload_sha256,source_object_path,ingested_at_utc FROM bronze.records WHERE record_id=?',[record['record_id']]).fetchone()
+                existing = connection.execute(
+                    """
+                    select
+                        source_record,
+                        source,
+                        request_id,
+                        snapshot_id,
+                        source_locator,
+                        payload_sha256,
+                        source_object_path,
+                        ingested_at_utc
+                    from bronze.records
+                    where record_id = ?
+                    """,
+                    [record['record_id']],
+                ).fetchone()
                 expected_metadata=tuple(record[key] for key in ['source','request_id','snapshot_id','source_locator','payload_sha256','source_object_path'])
                 if existing and (loads(existing[0])!=record['source_record'] or tuple(existing[1:7])!=expected_metadata or existing[7]!=datetime.fromisoformat(record['ingested_at_utc'])):
                     raise ValueError('Immutable Bronze record conflicts with existing warehouse content')
                 rows.append([record[key] for key in ['record_id','source','request_id','snapshot_id','source_locator',
                                                      'payload_sha256','source_object_path','ingested_at_utc']]+[dumps(record['source_record'])])
             if rows:
-                connection.executemany('INSERT INTO bronze.records VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',rows)
+                connection.executemany(
+                    """
+                    insert into bronze.records
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    on conflict do nothing
+                    """,
+                    rows,
+                )
             record_count+=len(rows)
-        loaded=connection.execute('''SELECT count(*) FROM bronze.records r JOIN bronze.run_snapshots s USING(snapshot_id)
-                                    WHERE s.run_id=?''',[run['run_id']]).fetchone()[0]
+        loaded = connection.execute(
+            """
+            select count(*)
+            from bronze.records as r
+            join bronze.run_snapshots as s using (snapshot_id)
+            where s.run_id = ?
+            """,
+            [run['run_id']],
+        ).fetchone()[0]
         if loaded!=run['observations'] or loaded!=record_count:
             raise ValueError('Selected snapshot record count does not reconcile')
-        connection.execute('INSERT INTO bronze.selection VALUES (true,?) ON CONFLICT(singleton) DO UPDATE SET run_id=excluded.run_id',[run['run_id']])
-        connection.execute('''CREATE OR REPLACE VIEW bronze.active_snapshots AS
-          SELECT s.*,sel.run_id FROM bronze.snapshots s JOIN bronze.run_snapshots rs USING(snapshot_id)
-          JOIN bronze.selection sel ON rs.run_id=sel.run_id''')
-        connection.execute('''CREATE OR REPLACE VIEW bronze.active_records AS
-          SELECT r.*,s.source_release,s.source_release_timestamp FROM bronze.records r
-          JOIN bronze.active_snapshots s USING(snapshot_id)''')
+        connection.execute(
+            """
+            insert into bronze.selection
+            values (true, ?)
+            on conflict (singleton) do update set run_id = excluded.run_id
+            """,
+            [run['run_id']],
+        )
+        connection.execute(
+            """
+            create or replace view bronze.active_snapshots as
+            select
+                s.*,
+                sel.run_id
+            from bronze.snapshots as s
+            join bronze.run_snapshots as rs using (snapshot_id)
+            join bronze.selection as sel
+                on rs.run_id = sel.run_id
+            """
+        )
+        connection.execute(
+            """
+            create or replace view bronze.active_records as
+            select
+                r.*,
+                s.source_release,
+                s.source_release_timestamp
+            from bronze.records as r
+            join bronze.active_snapshots as s using (snapshot_id)
+            """
+        )
         for source,name in [('iea','iea_records'),('comext','comext_cells')]:
-            connection.execute(f"""CREATE OR REPLACE VIEW bronze.{name} AS
-              SELECT r.*,(SELECT min(first_retrieved_at_utc) FROM bronze.active_snapshots
-                          WHERE source='{source}') AS oldest_selected_source_ingestion_at
-              FROM bronze.active_records r WHERE r.source='{source}'""")
+            connection.execute(
+                f"""
+                create or replace view bronze.{name} as
+                select
+                    r.*,
+                    (
+                        select min(first_retrieved_at_utc)
+                        from bronze.active_snapshots
+                        where source = '{source}'
+                    ) as oldest_selected_source_ingestion_at
+                from bronze.active_records as r
+                where r.source = '{source}'
+                """
+            )
         connection.execute('COMMIT')
         return {'status':'passed','selected_run_id':run['run_id'],'records':loaded,'snapshots':len(run['slices']),
                 'database_name':database.name,'source_audit':result}

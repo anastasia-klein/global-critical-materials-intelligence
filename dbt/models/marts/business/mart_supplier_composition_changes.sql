@@ -1,28 +1,101 @@
 with imports as (
-select * from {{ ref('mart_trade_partner_shares') }} where flow_name='Import'
-), pairs as (
-select b.product_code,b.reporter_key,b.measure_basis,b.reference_year as base_year,e.reference_year as end_year,
-    b.product_key as base_product_key,e.product_key as end_product_key,
-    b.snapshot_key as base_snapshot_key,e.snapshot_key as end_snapshot_key,b.source_selection_key,
-    b.reference_total as base_reference_total,e.reference_total as end_reference_total
-from {{ ref('mart_country_material_dependency') }} b
-join {{ ref('mart_country_material_dependency') }} e
-on b.product_code=e.product_code and b.reporter_key=e.reporter_key and b.measure_basis=e.measure_basis
-and e.reference_year=b.reference_year+1 and b.source_selection_key=e.source_selection_key
-), partners as (
-select p.*,s.partner_key from pairs p join imports s on s.snapshot_key=p.base_snapshot_key and s.measure_basis=p.measure_basis
-union
-select p.*,s.partner_key from pairs p join imports s on s.snapshot_key=p.end_snapshot_key and s.measure_basis=p.measure_basis
+    select
+        snapshot_key,
+        measure_basis,
+        partner_key,
+        partner_share,
+        measure_value,
+        partner_share_key
+    from {{ ref('mart_trade_partner_shares') }}
+    where flow_name = 'Import'
+),
+
+pairs as (
+    select
+        base.product_code,
+        base.reporter_key,
+        base.measure_basis,
+        base.reference_year as base_year,
+        end_observation.reference_year as end_year,
+        base.product_key as base_product_key,
+        end_observation.product_key as end_product_key,
+        base.snapshot_key as base_snapshot_key,
+        end_observation.snapshot_key as end_snapshot_key,
+        base.source_selection_key,
+        base.reference_total as base_reference_total,
+        end_observation.reference_total as end_reference_total
+    from {{ ref('mart_country_material_dependency') }} as base
+    join {{ ref('mart_country_material_dependency') }} as end_observation
+        on base.product_code = end_observation.product_code
+        and base.reporter_key = end_observation.reporter_key
+        and base.measure_basis = end_observation.measure_basis
+        and end_observation.reference_year = base.reference_year + 1
+        and base.source_selection_key = end_observation.source_selection_key
+),
+
+partners as (
+    select
+        pair.*,
+        supplier.partner_key
+    from pairs as pair
+    join imports as supplier
+        on supplier.snapshot_key = pair.base_snapshot_key
+        and supplier.measure_basis = pair.measure_basis
+    union
+    select
+        pair.*,
+        supplier.partner_key
+    from pairs as pair
+    join imports as supplier
+        on supplier.snapshot_key = pair.end_snapshot_key
+        and supplier.measure_basis = pair.measure_basis
 )
-select {{ sk(['p.source_selection_key','p.reporter_key','p.base_product_key','p.end_product_key','p.partner_key','p.measure_basis','p.base_snapshot_key','p.end_snapshot_key']) }} as composition_change_key,
-    p.*,b.partner_share as base_share,e.partner_share as end_share,
-    b.measure_value as base_amount,e.measure_value as end_amount,
-    case when b.partner_share is not null and e.partner_share is not null then (e.partner_share-b.partner_share)*100 end as conditional_share_change_pp,
-    case when b.partner_share_key is null then 'end_only_reported'
-         when e.partner_share_key is null then 'base_only_reported' else 'both_reported' end as presence_pattern,
+
+select
+    {{ sk([
+        'pair.source_selection_key',
+        'pair.reporter_key',
+        'pair.base_product_key',
+        'pair.end_product_key',
+        'pair.partner_key',
+        'pair.measure_basis',
+        'pair.base_snapshot_key',
+        'pair.end_snapshot_key',
+    ]) }} as composition_change_key,
+    pair.product_code,
+    pair.reporter_key,
+    pair.measure_basis,
+    pair.base_year,
+    pair.end_year,
+    pair.base_product_key,
+    pair.end_product_key,
+    pair.base_snapshot_key,
+    pair.end_snapshot_key,
+    pair.source_selection_key,
+    pair.base_reference_total,
+    pair.end_reference_total,
+    pair.partner_key,
+    base.partner_share as base_share,
+    end_observation.partner_share as end_share,
+    base.measure_value as base_amount,
+    end_observation.measure_value as end_amount,
+    case
+        when base.partner_share is not null and end_observation.partner_share is not null
+            then (end_observation.partner_share - base.partner_share) * 100
+    end as conditional_share_change_pp,
+    case
+        when base.partner_share_key is null then 'end_only_reported'
+        when end_observation.partner_share_key is null then 'base_only_reported' else 'both_reported'
+    end as presence_pattern,
     'same_CN8_code_continuity_unverified_no_absent_partner_zero' as comparison_status,
     cast(null as double) as verified_share_change_pp,
     'not_established_query_presence_is_not_market_entry_exit' as entry_exit_status
-from partners p
-left join imports b on b.snapshot_key=p.base_snapshot_key and b.partner_key=p.partner_key and b.measure_basis=p.measure_basis
-left join imports e on e.snapshot_key=p.end_snapshot_key and e.partner_key=p.partner_key and e.measure_basis=p.measure_basis
+from partners as pair
+left join imports as base
+    on base.snapshot_key = pair.base_snapshot_key
+    and base.partner_key = pair.partner_key
+    and base.measure_basis = pair.measure_basis
+left join imports as end_observation
+    on end_observation.snapshot_key = pair.end_snapshot_key
+    and end_observation.partner_key = pair.partner_key
+    and end_observation.measure_basis = pair.measure_basis
